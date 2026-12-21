@@ -41,24 +41,27 @@ public class MessageService : DataServiceBase<Message>
 		if(message == null)
 			throw new ArgumentNullException(nameof(message));
 
-		if(users == null || !users.Any())
+		var recipients = users as IReadOnlyCollection<uint> ?? users?.ToArray();
+
+		if(recipients == null || recipients.Count == 0)
 			return 0;
 
-		await using(var transaction = new Transaction())
-		{
-			//插入消息
-			if(await this.InsertAsync(message, cancellation) < 1)
-				return 0;
+		await using var transaction = new Transaction();
 
-			//插入用户消息
-			var count = await this.DataAccess.InsertManyAsync(users.Select(uid => new UserMessage(uid, message.MessageId)), cancellation);
+		if(await this.InsertAsync(message, cancellation) < 1)
+			return 0;
 
-			//提交事务
+		var count = await this.DataAccess.InsertManyAsync(recipients.Select(uid => new UserMessage(uid, message.MessageId)), cancellation);
+
+		if(count > 0)
 			await transaction.CommitAsync(cancellation);
 
-			return count;
-		}
+		return count;
 	}
+	#endregion
+
+	#region 私有方法
+	private string GetContentFilePath(IDataDictionary<Message> data) => this.GetContentFilePath(data.GetValue(p => p.MessageId, 0UL), data.GetValue(p => p.ContentType, null));
 	#endregion
 
 	#region 虚拟方法
@@ -92,16 +95,14 @@ public class MessageService : DataServiceBase<Message>
 		return message;
 	}
 
-	protected override async ValueTask<int> OnInsertAsync(IDataDictionary<Message> data, ISchema schema, DataInsertOptions options, CancellationToken cancellation)
+	protected override ValueTask<int> OnInsertAsync(IDataDictionary<Message> data, ISchema schema, DataInsertOptions options, CancellationToken cancellation)
 	{
-		cancellation.ThrowIfCancellationRequested();
-		return await Utility.MutateContentAsync(data, () => this.GetContentFilePath(data.GetValue(p => p.MessageId, 0UL), data.GetValue(p => p.ContentType, null)), () => base.OnInsertAsync(data, schema, options, cancellation), cancellation);
+		return Utility.SaveContentAsync(data, this.GetContentFilePath, () => base.OnInsertAsync(data, schema, options, cancellation), cancellation);
 	}
 
-	protected override async ValueTask<int> OnUpdateAsync(IDataDictionary<Message> data, ICondition criteria, ISchema schema, DataUpdateOptions options, CancellationToken cancellation)
+	protected override ValueTask<int> OnUpdateAsync(IDataDictionary<Message> data, ICondition criteria, ISchema schema, DataUpdateOptions options, CancellationToken cancellation)
 	{
-		cancellation.ThrowIfCancellationRequested();
-		return await Utility.MutateContentAsync(data, () => this.GetContentFilePath(data.GetValue(p => p.MessageId, 0UL), data.GetValue(p => p.ContentType, null)), () => base.OnUpdateAsync(data, criteria, schema, options, cancellation), cancellation);
+		return Utility.SaveContentAsync(data, this.GetContentFilePath, () => base.OnUpdateAsync(data, criteria, schema, options, cancellation), cancellation);
 	}
 	#endregion
 }

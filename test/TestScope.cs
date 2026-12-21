@@ -28,10 +28,15 @@ internal sealed class TestScope : IAsyncDisposable
 	private readonly List<CredentialPrincipal> _principals = [];
 	private readonly List<string> _entities = [];
 
-	public TestScope()
+	public TestScope(Func<TestScope, Services.PostService> posting = null)
 	{
 		var services = new ServiceCollection();
 		services.AddSingleton<IClaimsIdentityTransformer>(new IdentityTransformer());
+		services.AddSingleton(provider => new Services.ForumService(provider) { DataAccess = this.Accessor });
+
+		if(posting != null)
+			services.AddSingleton(_ => posting(this));
+
 		this.Services = new ServiceProviderFactory().CreateServiceProvider(services);
 		_context = new Context(this.Services);
 		this.Accessor = DispatchProxy.Create<IDataAccess, InvocationProxy>();

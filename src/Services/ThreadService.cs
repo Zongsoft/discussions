@@ -233,28 +233,18 @@ public class ThreadService : DataServiceBase<Models.Thread>
 		data.SetValue(p => p.Approved, post.Approved);
 		schema.Include(nameof(Models.Thread.Approved));
 
-		var content = DataDictionary.GetDictionary<Post>(post);
-		return await Utility.MutateContentAsync(content, () => this.Posting.GetContentFilePath(content), async () =>
-		{
-			await using(var transaction = new Transaction())
-			{
-				//调用基类同名方法，插入主题数据
-				var count = await base.OnInsertAsync(data, schema, options, cancellation);
+		await using var transaction = new Transaction();
+		await Utility.SetContentAsync(DataDictionary.GetDictionary<Post>(post), content => this.Posting.GetContentFilePath(content), cancellation);
 
-				if(count < 1)
-					return count;
+		var count = await base.OnInsertAsync(data, schema, options, cancellation);
 
-				await this.LinkPostAsync(data, post, cancellation);
+		if(count < 1)
+			return count;
 
-				//更新发帖人关联的主题统计信息
-				await this.SetMostRecentThreadAsync(data, cancellation);
-
-				//提交事务
-				await transaction.CommitAsync(cancellation);
-
-				return count;
-			}
-		}, cancellation);
+		await this.LinkPostAsync(data, post, cancellation);
+		await this.SetMostRecentThreadAsync(data, cancellation);
+		await transaction.CommitAsync(cancellation);
+		return count;
 	}
 
 	private async ValueTask<bool> SetMostRecentThreadAsync(IDataDictionary<Models.Thread> data, CancellationToken cancellation)

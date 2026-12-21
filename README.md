@@ -32,6 +32,16 @@ await foreach(var thread in threads.WithCancellation(cancellation))
 
 `GetTopmostsAsync` returns a materialized array. `GetThreadsAsync` prepares the exclusions for the first page before returning an asynchronous query sequence. Web routes and response data shapes remain consistent, and request cancellation reaches data operations. Post and thread content respects approval status, authorship, and moderator access.
 
+## Transactions and external content
+
+Discussions and Discussions.Web 1.1.0 require Core 8.8.0 and Web 8.3.0 respectively. The service stores text shorter than 500 characters inline. At 500 characters or more it writes the file before saving its path. The same rule applies to whitespace-only text.
+
+Discussions uses [MySQL](database/Zongsoft.Discussions-mysql.sql). Configure one MySQL data source for the module with the matching `Zongsoft.Data.MySql` 8.2.0 driver. Publishing a topic or post commits the content record, links and statistics together. Post updates, feedback writes and message writes open an additional transaction scope only for external content.
+
+If writing the file fails inside a nested scope, the root transaction becomes rollback-only. Once the path reaches the database operation, the service attempts to delete the new file only after a confirmed root rollback. It keeps the file if the commit is partial or its outcome is unknown.
+
+`MessageService.SendAsync` accepts single-pass recipient sequences. With no recipients it returns zero without writing a message or a content file. Otherwise, it commits the message and its recipient records together. If the recipient write fails or affects zero rows, the message rolls back. If your deployment stores messages separately, migrate them and check message IDs, recipient links and content paths before switching.
+
 ## User identifiers
 
 `UserIdentity` and `UserProfile` implement `IIdentifiable`. Their identifiers use `Users.Identifiers.User` (`Zongsoft.Security.User`) as the logical category and `UserId` as the key. Assigning an identifier requires this category and a key convertible to `uint`; invalid assignments throw `ArgumentException`.
@@ -44,7 +54,7 @@ The root solution `Zongsoft.Discussions.slnx` includes the domain library, Web A
 
 Git checkout follows [.gitattributes](.gitattributes): text files use CRLF and shell scripts use LF on every platform, matching the formatting rules in `.editorconfig`.
 
-Dependency versions are defined in `Directory.Packages.props` and are restored from NuGet by default. From the discussions root, use the .NET 10 SDK:
+Dependencies in `Directory.Packages.props` come from NuGet by default. Use the .NET 11 SDK for the backend and install the .NET 10 and .NET 11 runtimes for tests. Run the following commands from the repository root.
 
 ```powershell
 dotnet build src/Zongsoft.Discussions.csproj -p:GeneratePackageOnBuild=false
@@ -63,15 +73,16 @@ dotnet build ../framework/Zongsoft.Web/src/Zongsoft.Web.csproj -f net10.0 -p:Gen
 dotnet build api/Zongsoft.Discussions.Web.csproj -f net10.0 -p:ZongsoftFrameworkPathReferenced=true -p:GeneratePackageOnBuild=false
 ```
 
-Local references do not build framework automatically. Output directories, configurations, and target frameworks must match. To validate another target framework, change the target in all three commands together.
+Local references do not build framework automatically. Output directories, configurations, and target frameworks must match. To validate another target framework, change the target in all three commands together. Local reference mode disables packaging for the domain library and Web API.
 
-Offline regression tests cover site isolation, content visibility, asynchronous file handling, pagination, and transactional voting. Build the adjacent Core project for the same target framework, then run:
+Offline tests cover site isolation, content visibility, asynchronous file handling, pagination and transactional voting. The test project imports dependency versions from the adjacent `../framework/Directory.Packages.props`. The default package mode requires no local Core build. With the required package sources configured, run these commands from the repository root.
 
 ```powershell
-dotnet test test/Zongsoft.Discussions.Tests.csproj -f net10.0 -p:ZongsoftFrameworkPathReferenced=true -p:GeneratePackageOnBuild=false
+dotnet test test/Zongsoft.Discussions.Tests.csproj -c Release -f net10.0 -p:GeneratePackageOnBuild=false
+dotnet test test/Zongsoft.Discussions.Tests.csproj -c Release -f net11.0 -p:GeneratePackageOnBuild=false
 ```
 
-The test project uses local framework assemblies and isolated in-memory dependencies. Database integration, plugin loading, live HTTP requests, and the Avalonia interface require separate runtime validation.
+The offline tests use in-memory dependencies. To test local assemblies, enable the local reference option shown above. Validate database integration, plugin loading, live HTTP requests and the Avalonia interface separately.
 
 ## NuGet publishing
 

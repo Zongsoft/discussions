@@ -1,5 +1,7 @@
 # Zongsoft.Discussions(Discussions) 社区系统
 
+使用 [MySQL 脚本](Zongsoft.Discussions-mysql.sql) 建表，消息、收件人和用户信息使用同一个数据库。
+
 ## 消息表 `Discussions.Message`
 
 字段名称 | 数据类型 | 长度 | 可空 | 备注
@@ -15,6 +17,16 @@ Tags        | nvarchar | 100 | ✓ | 标签集(以逗号分隔)
 CreatorId   | int      | 4   | ✗ | 创建人编号(零表示系统消息)
 CreatedTime | datetime | -   | ✗ | 创建时间
 
+
+## 用户消息表 `Discussions.UserMessage`
+
+字段名称 | 数据类型 | 长度 | 可空 | 备注
+------- |:-------:|:---:|:---:| ----
+UserId    | int     | 4 | ✗ | 联合主键，引用用户编号
+MessageId | bigint  | 8 | ✗ | 联合主键，引用消息编号
+IsRead    | bool    | 1 | ✗ | 是否已读
+
+发送消息时，消息和收件人记录在同一事务中提交。删除用户或消息时，MySQL 级联删除对应的收件人记录。
 
 ## 意见反馈表 `Discussions.Feedback`
 

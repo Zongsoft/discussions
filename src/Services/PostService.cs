@@ -157,6 +157,7 @@ public class PostService : DataServiceBase<Post>
 		}, cancellation) > 0;
 	}
 	#endregion
+
 	#region 异步业务路径
 	protected override async ValueTask<Post> OnGetAsync(ICondition criteria, ISchema schema, DataSelectOptions options, CancellationToken cancellation)
 	{
@@ -177,7 +178,6 @@ public class PostService : DataServiceBase<Post>
 	protected override async ValueTask<int> OnInsertAsync(IDataDictionary<Post> data, ISchema schema, DataInsertOptions options, CancellationToken cancellation)
 	{
 		cancellation.ThrowIfCancellationRequested();
-		string filePath = null;
 
 		options.Parameters.TryGetValue("Thread", out var threadObject);
 		var thread = threadObject as IDataDictionary<Models.Thread> ?? (threadObject == null ? null : DataDictionary.GetDictionary<Models.Thread>(threadObject));
@@ -191,6 +191,7 @@ public class PostService : DataServiceBase<Post>
 			var parent = await this.DataAccess.SelectAsync<Models.Thread>(Condition.Equal(nameof(Models.Thread.ThreadId), threadId), "SiteId,ForumId", cancellation).FirstOrDefault(cancellation);
 			if(parent == null)
 				throw new InvalidOperationException(Properties.Resources.ThreadNotFound);
+
 			thread = DataDictionary.GetDictionary<Models.Thread>(parent);
 		}
 
@@ -198,49 +199,25 @@ public class PostService : DataServiceBase<Post>
 		data.SetValue(p => p.Approved, await this.ServiceProvider.ResolveRequired<ForumService>().CanPublishAsync(thread, cancellation));
 		schema.Include(nameof(Post.Approved));
 
-		try
-		{
-			filePath = await Utility.SetContentAsync(data, () => this.GetContentFilePath(data.GetValue(p => p.PostId, 0UL), data.GetValue(p => p.ContentType, null)), cancellation);
+		await using var transaction = new Transaction();
+		await Utility.SetContentAsync(data, this.GetContentFilePath, cancellation);
 
-			await using(var transaction = new Transaction())
-			{
-				//调用基类同名方法
-				var count = await base.OnInsertAsync(data, schema.Include(nameof(Post.Attachments)), options, cancellation);
+		var count = await base.OnInsertAsync(data, schema.Include(nameof(Post.Attachments)), options, cancellation);
 
-				if(count > 0)
-				{
-					//更新发帖人的关联帖子统计信息
-					//注意：只有当前帖子不是主题贴才需要更新对应的统计信息
-					if(threadObject == null)
-						await this.SetMostRecentPostAsync(data, cancellation);
+		if(count < 1)
+			return count;
 
-					//提交事务
-					await transaction.CommitAsync(cancellation);
-				}
-				else
-				{
-					//如果新增记录失败则删除刚创建的文件
-					if(filePath != null && filePath.Length > 0)
-						await Utility.DeleteFileAsync(filePath, CancellationToken.None);
-				}
+		// 主题内容帖的统计由主题服务维护。
+		if(threadObject == null)
+			await this.SetMostRecentPostAsync(data, cancellation);
 
-				return count;
-			}
-		}
-		catch
-		{
-			//删除新建的文件
-			if(filePath != null && filePath.Length > 0)
-				await Utility.DeleteFileAsync(filePath, CancellationToken.None);
-
-			throw;
-		}
+		await transaction.CommitAsync(cancellation);
+		return count;
 	}
 
-	protected override async ValueTask<int> OnUpdateAsync(IDataDictionary<Post> data, ICondition criteria, ISchema schema, DataUpdateOptions options, CancellationToken cancellation)
+	protected override ValueTask<int> OnUpdateAsync(IDataDictionary<Post> data, ICondition criteria, ISchema schema, DataUpdateOptions options, CancellationToken cancellation)
 	{
-		cancellation.ThrowIfCancellationRequested();
-		return await Utility.MutateContentAsync(data, () => this.GetContentFilePath(data.GetValue(p => p.PostId, 0UL), data.GetValue(p => p.ContentType, null)), () => base.OnUpdateAsync(data, criteria, schema, options, cancellation), cancellation);
+		return Utility.SaveContentAsync(data, this.GetContentFilePath, () => base.OnUpdateAsync(data, criteria, schema, options, cancellation), cancellation);
 	}
 
 	private async ValueTask<bool> SetMostRecentPostAsync(IDataDictionary<Post> data, CancellationToken cancellation)

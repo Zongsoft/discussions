@@ -23,6 +23,7 @@ using System.Collections.Generic;
 
 using Zongsoft.IO;
 using Zongsoft.Data;
+using Zongsoft.Data.Transactions;
 using Zongsoft.Services;
 using Zongsoft.Security;
 using Zongsoft.Configuration;
@@ -44,14 +45,6 @@ internal static class Utility
 			return true;
 
 		return contentType.TrimEnd().EndsWith(CONTENT_TYPE_EMBEDDED_SUFFIX, StringComparison.OrdinalIgnoreCase);
-	}
-
-	public static bool IsContentFile(string contentType)
-	{
-		if(string.IsNullOrEmpty(contentType))
-			return false;
-
-		return !contentType.TrimEnd().EndsWith(CONTENT_TYPE_EMBEDDED_SUFFIX, StringComparison.OrdinalIgnoreCase);
 	}
 
 	public static string GetContentType(string contentType, bool embedded)
@@ -77,65 +70,86 @@ internal static class Utility
 		}
 	}
 
-	public static async ValueTask<string> SetContentAsync(IDataDictionary data, Func<string> getFilePath, CancellationToken cancellation)
+	public static ValueTask SetContentAsync<T>(IDataDictionary<T> data, Func<IDataDictionary<T>, string> getFilePath, CancellationToken cancellation)
 	{
-		string content = null;
-		if(!data.TryGetValue<string>("Content", value => content = value))
-			return string.Empty;
+		var content = PrepareContent(data, cancellation);
+		return content == null ? default : WriteContentAsync(data, content, getFilePath(data), cancellation);
+	}
 
-		var rawType = data.GetValue<string>("ContentType", null);
+	public static async ValueTask<int> SaveContentAsync<T>(IDataDictionary<T> data, Func<IDataDictionary<T>, string> getFilePath, Func<ValueTask<int>> save, CancellationToken cancellation)
+	{
+		var content = PrepareContent(data, cancellation);
 
-		if(string.IsNullOrEmpty(content) || content.Length < 500)
-		{
-			data.TrySetValue("ContentType", GetContentType(rawType, true));
-			return string.Empty;
-		}
+		if(content == null)
+			return await save();
 
-		var filePath = getFilePath();
+		await using var transaction = new Transaction();
+		await WriteContentAsync(data, content, getFilePath(data), cancellation);
+		var count = await save();
+
+		if(count > 0)
+			await transaction.CommitAsync(cancellation);
+
+		return count;
+	}
+
+	private static string PrepareContent(IDataDictionary data, CancellationToken cancellation)
+	{
+		cancellation.ThrowIfCancellationRequested();
+
+		if(!data.TryGetValue<string>("Content", out var content))
+			return null;
+
+		if(content != null && content.Length >= 500)
+			return content;
+
+		data.TrySetValue("ContentType", GetContentType(data.GetValue<string>("ContentType", null), true));
+		return null;
+	}
+
+	private static async ValueTask WriteContentAsync(IDataDictionary data, string content, string path, CancellationToken cancellation)
+	{
+		var root = TransactionContext.Current.Root;
 
 		try
 		{
-			await WriteTextFileAsync(filePath, content, cancellation);
+			await WriteTextFileAsync(path, content, cancellation);
+			cancellation.ThrowIfCancellationRequested();
+			data.SetValue("Content", path);
+			data.SetValue("ContentType", GetContentType(data.GetValue<string>("ContentType", null), false));
 		}
 		catch
 		{
-			await DeleteFileAsync(filePath, CancellationToken.None);
+			await DeleteFileAsync(path, CancellationToken.None);
 			throw;
 		}
 
-		data.SetValue("Content", filePath);
-		data.SetValue("ContentType", GetContentType(rawType, false));
-		return filePath;
+		await ObserveContentAsync(root, path);
 	}
 
-	public static async ValueTask<int> MutateContentAsync(IDataDictionary data, Func<string> getFilePath, Func<ValueTask<int>> mutate, CancellationToken cancellation)
+	private static async ValueTask ObserveContentAsync(TransactionContext root, string path)
 	{
-		cancellation.ThrowIfCancellationRequested();
-		var filePath = await SetContentAsync(data, getFilePath, cancellation);
+		root.Completed += OnCompletedAsync;
 
-		try
+		// 写文件期间根事务可能已开始终结，此时路径尚未交给数据库。
+		if(root.IsCompletionRequested)
 		{
-			var count = await mutate();
-			if(count > 0)
-				filePath = null;
-			return count;
-		}
-		finally
-		{
-			if(!string.IsNullOrEmpty(filePath))
-				await DeleteFileAsync(filePath, CancellationToken.None);
-		}
-	}
-
-	public static async ValueTask<bool> DeleteContentFileAsync(IDataDictionary data, CancellationToken cancellation)
-	{
-		if(data.TryGetValue<string>("ContentType", out var contentType) && IsContentFile(contentType) &&
-		   data.TryGetValue<string>("Content", out var content))
-		{
-			return await DeleteFileAsync(content, cancellation);
+			root.Completed -= OnCompletedAsync;
+			await DeleteAsync();
+			throw new InvalidOperationException();
 		}
 
-		return false;
+		ValueTask OnCompletedAsync(object sender, EventArgs args, CancellationToken cancellation)
+		{
+			root.Completed -= OnCompletedAsync;
+			return root.Status == TransactionStatus.Aborted ? DeleteAsync() : default;
+		}
+
+		async ValueTask DeleteAsync()
+		{
+			if(Interlocked.Exchange(ref path, null) is string file)
+				await DeleteFileAsync(file, CancellationToken.None);
+		}
 	}
 
 	public static string[] GetTags(string text)
@@ -207,18 +221,14 @@ internal static class Utility
 		}
 	}
 
-	public static async ValueTask<bool> WriteTextFileAsync(string path, string content, CancellationToken cancellation)
+	private static async ValueTask WriteTextFileAsync(string path, string content, CancellationToken cancellation)
 	{
 		if(string.IsNullOrWhiteSpace(path))
 			throw new ArgumentNullException(nameof(path));
 
-		if(string.IsNullOrWhiteSpace(content))
-			return false;
-
 		await using var stream = await FileSystem.File.OpenAsync(path, FileMode.Create, FileAccess.Write, cancellation);
 		await using var writer = new StreamWriter(stream, System.Text.Encoding.UTF8, 1024, true);
 		await writer.WriteAsync(content.AsMemory(), cancellation);
-		return true;
 	}
 
 	public static string GetFilePath(string relativePath = null) => GetFilePath(0, 0, relativePath);

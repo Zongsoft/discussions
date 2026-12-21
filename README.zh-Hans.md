@@ -34,6 +34,16 @@ await foreach(var thread in threads.WithCancellation(cancellation))
 
 `GetTopmostsAsync` 返回已经读取完成的主题数组；`GetThreadsAsync` 先准备首页的排除条件，再返回可枚举的查询结果。Web 路由与响应的数据形状保持一致，请求取消会传递给数据操作。帖子与主题内容遵循审核状态、作者和版主权限。
 
+## 事务与外置正文
+
+Discussions 和 Discussions.Web 1.1.0 分别需要 Core 8.8.0 和 Web 8.3.0。正文长度小于 500 时直接存入数据库，达到 500 时先写文件，再保存路径。纯空白正文遵循相同规则。
+
+Discussions 使用 [MySQL](database/Zongsoft.Discussions-mysql.sql)。请为模块配置同一 MySQL 数据源，并使用配套的 `Zongsoft.Data.MySql` 8.2.0 驱动。发布主题或帖子时，正文记录、关联信息和统计一起提交。更新帖子、写入反馈或写入消息时，只为外置正文额外开启事务范围。
+
+在外层事务中写入外置正文时，写文件失败会使根事务只能回滚。路径交给数据库后，服务在根事务确认回滚时尝试删除新文件。提交结果未知或部分提交时，文件会保留。
+
+`MessageService.SendAsync` 支持只能读取一次的收件人序列。没有收件人时返回零，不写入消息或正文文件。发送时，消息与收件人记录一起提交。收件人写入失败或返回零行时，消息也会回滚。已有独立消息存储的部署需在切换前迁移消息并核对消息编号、收件人关系及正文路径。
+
 ## 用户标识
 
 `UserIdentity` 和 `UserProfile` 实现 `IIdentifiable`。标识使用 `Users.Identifiers.User`（`Zongsoft.Security.User`）作为逻辑类别，以 `UserId` 为键。赋值时必须匹配该类别，且键能转换为 `uint`；无效赋值抛出 `ArgumentException`。
@@ -46,7 +56,7 @@ await foreach(var thread in threads.WithCancellation(cancellation))
 
 Git 按 [.gitattributes](.gitattributes) 在各平台检出普通文本为 CRLF、Shell 脚本为 LF，与 `.editorconfig` 的格式规则保持一致。
 
-依赖版本以 `Directory.Packages.props` 为准，默认从 NuGet 还原。使用 .NET 10 SDK，在 discussions 根目录执行：
+依赖版本由 `Directory.Packages.props` 指定，默认从 NuGet 还原。使用 .NET 11 SDK 构建后端，运行测试需要相应的 .NET 10 和 .NET 11 运行时。在仓库根目录执行以下命令。
 
 ```powershell
 dotnet build src/Zongsoft.Discussions.csproj -p:GeneratePackageOnBuild=false
@@ -65,15 +75,16 @@ dotnet build ../framework/Zongsoft.Web/src/Zongsoft.Web.csproj -f net10.0 -p:Gen
 dotnet build api/Zongsoft.Discussions.Web.csproj -f net10.0 -p:ZongsoftFrameworkPathReferenced=true -p:GeneratePackageOnBuild=false
 ```
 
-本地引用不会自动构建 framework；目录、配置和目标框架必须与其输出一致。验证其他目标框架时，同步调整上述三条命令中的目标框架。
+本地引用不会自动构建 framework；目录、配置和目标框架必须与其输出一致。验证其他目标框架时，同步调整上述三条命令中的目标框架。本地引用模式禁用领域库和 Web API 打包。
 
-离线回归测试覆盖站点隔离、内容可见性、异步文件读写、分页及投票事务。先构建相邻 Core 项目的对应目标框架，再运行：
+离线回归覆盖站点隔离、内容可见性、异步文件读写、分页与投票事务。测试项目从相邻的 `../framework/Directory.Packages.props` 导入测试依赖版本。默认包模式无需预编译 Core。已配置所需包源时，在仓库根目录执行以下命令。
 
 ```powershell
-dotnet test test/Zongsoft.Discussions.Tests.csproj -f net10.0 -p:ZongsoftFrameworkPathReferenced=true -p:GeneratePackageOnBuild=false
+dotnet test test/Zongsoft.Discussions.Tests.csproj -c Release -f net10.0 -p:GeneratePackageOnBuild=false
+dotnet test test/Zongsoft.Discussions.Tests.csproj -c Release -f net11.0 -p:GeneratePackageOnBuild=false
 ```
 
-测试项目使用本地框架程序集和隔离的内存依赖。数据库集成、插件加载、真实 HTTP 请求与 Avalonia 界面需要单独进行运行验证。
+使用内存依赖的离线测试不连接数据库。验证本地程序集时请启用上面的本地引用选项。数据库集成、插件加载、真实 HTTP 请求与 Avalonia 界面需要单独验证。
 
 ## NuGet 发布
 

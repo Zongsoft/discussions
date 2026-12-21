@@ -140,10 +140,10 @@ public class PostVotingTest
 
 	private sealed class Completion(List<string> calls) : IEnlistment
 	{
-		public ValueTask OnEnlistAsync(EnlistmentContext context, CancellationToken cancellation = default)
+		public ValueTask<EnlistmentResult> OnEnlistAsync(EnlistmentContext context, CancellationToken cancellation = default)
 		{
 			calls.Add(context.Phase.ToString());
-			return ValueTask.CompletedTask;
+			return ValueTask.FromResult(new EnlistmentResult(context.Phase, null));
 		}
 	}
 }

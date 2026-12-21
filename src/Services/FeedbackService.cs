@@ -34,6 +34,10 @@ public class FeedbackService : DataServiceBase<Feedback>
 	public FeedbackService(IServiceProvider serviceProvider) : base(serviceProvider) { }
 	#endregion
 
+	#region 私有方法
+	private string GetContentFilePath(IDataDictionary<Feedback> data) => this.GetContentFilePath(data.GetValue(p => p.FeedbackId, 0UL));
+	#endregion
+
 	#region 虚拟方法
 	protected virtual string GetContentFilePath(ulong feedbackId)
 	{
@@ -57,22 +61,19 @@ public class FeedbackService : DataServiceBase<Feedback>
 		return feedback;
 	}
 
-	protected override async ValueTask<int> OnInsertAsync(IDataDictionary<Feedback> data, ISchema schema, DataInsertOptions options, CancellationToken cancellation)
+	protected override ValueTask<int> OnInsertAsync(IDataDictionary<Feedback> data, ISchema schema, DataInsertOptions options, CancellationToken cancellation)
 	{
-		cancellation.ThrowIfCancellationRequested();
-		return await Utility.MutateContentAsync(data, () => this.GetContentFilePath(data.GetValue(p => p.FeedbackId, 0UL)), () => base.OnInsertAsync(data, schema, options, cancellation), cancellation);
+		return Utility.SaveContentAsync(data, this.GetContentFilePath, () => base.OnInsertAsync(data, schema, options, cancellation), cancellation);
 	}
 
-	protected override async ValueTask<int> OnUpdateAsync(IDataDictionary<Feedback> data, ICondition criteria, ISchema schema, DataUpdateOptions options, CancellationToken cancellation)
+	protected override ValueTask<int> OnUpdateAsync(IDataDictionary<Feedback> data, ICondition criteria, ISchema schema, DataUpdateOptions options, CancellationToken cancellation)
 	{
-		cancellation.ThrowIfCancellationRequested();
-		return await Utility.MutateContentAsync(data, () => this.GetContentFilePath(data.GetValue(p => p.FeedbackId, 0UL)), () => base.OnUpdateAsync(data, criteria, schema, options, cancellation), cancellation);
+		return Utility.SaveContentAsync(data, this.GetContentFilePath, () => base.OnUpdateAsync(data, criteria, schema, options, cancellation), cancellation);
 	}
 
-	protected override async ValueTask<int> OnUpsertAsync(IDataDictionary<Feedback> data, ISchema schema, DataUpsertOptions options, CancellationToken cancellation)
+	protected override ValueTask<int> OnUpsertAsync(IDataDictionary<Feedback> data, ISchema schema, DataUpsertOptions options, CancellationToken cancellation)
 	{
-		cancellation.ThrowIfCancellationRequested();
-		return await Utility.MutateContentAsync(data, () => this.GetContentFilePath(data.GetValue(p => p.FeedbackId, 0UL)), () => base.OnUpsertAsync(data, schema, options, cancellation), cancellation);
+		return Utility.SaveContentAsync(data, this.GetContentFilePath, () => base.OnUpsertAsync(data, schema, options, cancellation), cancellation);
 	}
 	#endregion
 }
