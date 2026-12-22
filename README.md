@@ -38,7 +38,9 @@ Discussions and Discussions.Web 1.1.0 require Core 8.8.0 and Web 8.3.0 respectiv
 
 Discussions uses [MySQL](database/Zongsoft.Discussions-mysql.sql). Configure one MySQL data source for the module with the matching `Zongsoft.Data.MySql` 8.2.0 driver. Publishing a topic or post commits the content record, links and statistics together. Post updates, feedback writes and message writes open an additional transaction scope only for external content.
 
-If writing the file fails inside a nested scope, the root transaction becomes rollback-only. Once the path reaches the database operation, the service attempts to delete the new file only after a confirmed root rollback. It keeps the file if the commit is partial or its outcome is unknown.
+External content requires a file provider that honors `FileMode.CreateNew` and rejects writes to existing paths. If writers can target the same path concurrently, the provider must create files atomically. An existence check before upload cannot guarantee this.
+
+If writing the file fails inside a nested scope, the root transaction becomes rollback-only. Once the path reaches the database operation, the service attempts to delete the new file only after a confirmed root rollback. It keeps the file if the commit outcome is unknown.
 
 `MessageService.SendAsync` accepts single-pass recipient sequences. With no recipients it returns zero without writing a message or a content file. Otherwise, it commits the message and its recipient records together. If the recipient write fails or affects zero rows, the message rolls back. If your deployment stores messages separately, migrate them and check message IDs, recipient links and content paths before switching.
 

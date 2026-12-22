@@ -51,9 +51,9 @@ description: 在 Zongsoft discussions 仓库中修改、审查或排障论坛领
 - 数据操作、条件/字段验证、授权及生命周期钩子使用 Async 契约；CancellationToken 位于最后，控制器等待标量结果，查询以 IAsyncEnumerable 返回。常用参数前缀支持直接传入令牌。
 - 查询过滤器在异步枚举时处理记录，保留分页事件，逐条等待允许读取的外置正文。未审核内容先按身份脱敏；ThreadService 仅在作者或版主权限成立后恢复相应内容，保持 SiteId 限制。
 - GetTopmostsAsync 依次读取全局主题与置顶主题，再按既有 Union、ThreadId 降序与数量限制返回数组；GetThreadsAsync 在首查询条件准备后返回原可分页查询对象。
-- [Utility.SetContentAsync](src/Utility.cs) 处理正文和文件。未提供正文时保留原类型。长度小于 500 时内嵌，达到 500 时原样写入，包括纯空白文本。等待文件关闭后才保存路径。写文件失败或取消时尝试清理，保留原异常。事务范围内的文件写入失败会使外层事务只能回滚。读取取消向上传播，其余读取失败保持空文本结果。
-- [ThreadService](src/Services/ThreadService.cs) 和 [PostService](src/Services/PostService.cs) 新增记录时显式创建事务并传给 `SetContentAsync`。插入零行时直接返回。主题关联正文帖后更新统计，普通回帖由帖子服务更新统计，最后等待 `CommitAsync`。
+- [Utility.SetContentAsync](src/Utility.cs) 处理正文和文件。未提供正文时保留原类型。长度小于 500 时内嵌，达到 500 时原样写入，包括纯空白文本。等待文件关闭后才保存路径。用 `FileMode.CreateNew` 打开新文件。打开失败时保留已有文件。验证提供程序能拒绝同名写入，并发写入同一路径时必须保证原子新建。新建成功后写入、关闭或登记失败时尝试清理，保留原异常。事务范围内的文件写入失败会使外层事务只能回滚。读取取消向上传播，其余读取失败保持空文本结果。
+- [ThreadService](src/Services/ThreadService.cs) 和 [PostService](src/Services/PostService.cs) 新增记录时显式创建事务，`SetContentAsync` 使用当前环境事务。插入零行时直接返回。主题关联正文帖后更新统计，普通回帖由帖子服务更新统计，最后等待 `CommitAsync`。
 - 帖子更新、消息新增和更新，以及 [FeedbackService](src/Services/FeedbackService.cs) 的 `Insert`、`Update`、`Upsert` 共用 `Utility.SaveContentAsync`。只有外置正文需要新事务范围。数据操作及后置回调成功且影响行数为正时才提交。
-- 文件写入后登记根事务的 `Completed` 通知并复查 `IsCompletionRequested`。若根已开始终结，清理尚未交给数据库的文件并停止写入。交给数据库后只在根确认 `Aborted` 时清理，用 `CancellationToken.None` 且最多一次。参见 [PostContentTest](test/PostContentTest.cs) 和 [FeedbackContentTest](test/FeedbackContentTest.cs)。
+- 正文写入并关闭后调用 `OnRollbacked` 登记根回滚清理。登记失败时清理尚未交给数据库的文件并停止写入。根确认回滚后使用 `CancellationToken.None` 清理一次，结果未知时保留文件。参见 [PostContentTest](test/PostContentTest.cs) 和 [FeedbackContentTest](test/FeedbackContentTest.cs)。
 - [MessageService.SendAsync](src/Services/MessageService.cs) 先检查收件人，复用已有的只读集合，其余序列只枚举一次。没有收件人时直接返回零，否则在同一事务中插入消息和收件人记录。`Message` 与 `UserMessage` 使用模块的 MySQL 连接，不单独指定实体驱动。收件人写入失败或返回零行时检查回滚及正文清理，参见 [MessageContentTest](test/MessageContentTest.cs)。
 - 用 [PostVotingTest](test/PostVotingTest.cs) 检查投票、统计更新及终结顺序。参与者按实际决议返回 `EnlistmentResult`，失败分支不提交。

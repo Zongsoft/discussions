@@ -190,6 +190,8 @@ internal sealed class MemoryFiles : IFileSystem
 	public List<string> Calls { get; } = [];
 	public string Content { get; set; } = "external body";
 	public bool Exists { get; set; } = true;
+	public Exception OpenFailure { get; set; }
+	public FileMode OpenMode { get; private set; }
 	public Exception WriteFailure { get; set; }
 	public Exception DeleteFailure { get; set; }
 	public Task WriteRelease { get; set; } = Task.CompletedTask;
@@ -205,10 +207,17 @@ internal sealed class MemoryFiles : IFileSystem
 		return method.Name switch
 		{
 			"ExistsAsync" => TestRecords.Reply(this.Exists),
-			"OpenAsync" => TestRecords.Reply<Stream>(new MemoryStreamProbe(this, args.OfType<FileAccess>().Single() == FileAccess.Read)),
+			"OpenAsync" => this.OpenAsync(args.OfType<FileMode>().Single(), args.OfType<FileAccess>().Single()),
 			"DeleteAsync" => this.DeleteAsync(token),
 			_ => throw new InvalidOperationException(method.Name),
 		};
+	}
+	private object OpenAsync(FileMode mode, FileAccess access)
+	{
+		this.OpenMode = mode;
+		return this.OpenFailure == null ?
+			TestRecords.Reply<Stream>(new MemoryStreamProbe(this, access == FileAccess.Read)) :
+			TestRecords.Failure<Stream>(this.OpenFailure);
 	}
 	private object DeleteAsync(CancellationToken cancellation)
 	{

@@ -23,7 +23,6 @@ using System.Collections.Generic;
 
 using Zongsoft.IO;
 using Zongsoft.Data;
-using Zongsoft.Data.Transactions;
 using Zongsoft.Services;
 using Zongsoft.Security;
 using Zongsoft.Configuration;
@@ -109,46 +108,27 @@ internal static class Utility
 
 	private static async ValueTask WriteContentAsync(IDataDictionary data, string content, string path, CancellationToken cancellation)
 	{
-		var root = TransactionContext.Current.Root;
+		var transaction = Transaction.Current ?? throw new InvalidOperationException();
+		ArgumentException.ThrowIfNullOrWhiteSpace(path);
+
+		// 仅在成功新建文件后承担清理责任，避免路径冲突时删除已有正文。
+		var stream = await FileSystem.File.OpenAsync(path, FileMode.CreateNew, FileAccess.Write, cancellation);
 
 		try
 		{
-			await WriteTextFileAsync(path, content, cancellation);
+			await using(stream)
+			await using(var writer = new StreamWriter(stream, System.Text.Encoding.UTF8, 1024, true))
+				await writer.WriteAsync(content.AsMemory(), cancellation);
+
 			cancellation.ThrowIfCancellationRequested();
 			data.SetValue("Content", path);
 			data.SetValue("ContentType", GetContentType(data.GetValue<string>("ContentType", null), false));
+			transaction.OnRollbacked(async () => await FileSystem.File.DeleteAsync(path, CancellationToken.None));
 		}
 		catch
 		{
 			await DeleteFileAsync(path, CancellationToken.None);
 			throw;
-		}
-
-		await ObserveContentAsync(root, path);
-	}
-
-	private static async ValueTask ObserveContentAsync(TransactionContext root, string path)
-	{
-		root.Completed += OnCompletedAsync;
-
-		// 写文件期间根事务可能已开始终结，此时路径尚未交给数据库。
-		if(root.IsCompletionRequested)
-		{
-			root.Completed -= OnCompletedAsync;
-			await DeleteAsync();
-			throw new InvalidOperationException();
-		}
-
-		ValueTask OnCompletedAsync(object sender, EventArgs args, CancellationToken cancellation)
-		{
-			root.Completed -= OnCompletedAsync;
-			return root.Status == TransactionStatus.Aborted ? DeleteAsync() : default;
-		}
-
-		async ValueTask DeleteAsync()
-		{
-			if(Interlocked.Exchange(ref path, null) is string file)
-				await DeleteFileAsync(file, CancellationToken.None);
 		}
 	}
 
@@ -219,16 +199,6 @@ internal static class Utility
 		{
 			return string.Empty;
 		}
-	}
-
-	private static async ValueTask WriteTextFileAsync(string path, string content, CancellationToken cancellation)
-	{
-		if(string.IsNullOrWhiteSpace(path))
-			throw new ArgumentNullException(nameof(path));
-
-		await using var stream = await FileSystem.File.OpenAsync(path, FileMode.Create, FileAccess.Write, cancellation);
-		await using var writer = new StreamWriter(stream, System.Text.Encoding.UTF8, 1024, true);
-		await writer.WriteAsync(content.AsMemory(), cancellation);
 	}
 
 	public static string GetFilePath(string relativePath = null) => GetFilePath(0, 0, relativePath);

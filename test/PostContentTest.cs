@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
@@ -16,7 +17,6 @@ public class PostContentTest
 	[InlineData(TransactionStatus.Committed, true)]
 	[InlineData(TransactionStatus.Aborted, false)]
 	[InlineData(TransactionStatus.Undetermined, true)]
-	[InlineData(TransactionStatus.Partial, true)]
 	[InlineData(null, false)]
 	public async Task Insert_DeletesContentOnlyAfterRollback(TransactionStatus? status, bool keep)
 	{
@@ -48,7 +48,7 @@ public class PostContentTest
 		else
 		{
 			var error = await Assert.ThrowsAsync<TransactionException>(() => service.InsertCoreAsync(cancellation.Token).AsTask());
-			Assert.Equal(status, error.Completion.Status);
+			Assert.Equal(status, error.Status);
 		}
 
 		Assert.Equal(keep, scope.Files.Exists);
@@ -109,6 +109,29 @@ public class PostContentTest
 	}
 
 	[Fact]
+	public async Task Update_FailedCreationLeavesExistingContentUntouched()
+	{
+		await using var scope = new TestScope();
+		var original = scope.Files.Content;
+		var failure = new IOException();
+		scope.Files.OpenFailure = failure;
+		var service = new PostProbe(scope);
+
+		await using(var root = new Transaction())
+		{
+			var error = await Assert.ThrowsAsync<IOException>(() => service.UpdateCoreAsync(TestContext.Current.CancellationToken).AsTask());
+			Assert.Same(failure, error);
+			Assert.True(root.Context.IsRollbackOnly);
+			await root.RollbackAsync();
+		}
+
+		Assert.Equal(["OpenAsync"], scope.Files.Calls);
+		Assert.Equal(FileMode.CreateNew, scope.Files.OpenMode);
+		Assert.True(scope.Files.Exists);
+		Assert.Equal(original, scope.Files.Content);
+	}
+
+	[Fact]
 	public async Task Update_CallbackFailureRollsBackBeforeCleanup()
 	{
 		await using var scope = new TestScope();
@@ -133,7 +156,6 @@ public class PostContentTest
 	[Theory]
 	[InlineData(TransactionStatus.Aborted)]
 	[InlineData(TransactionStatus.Undetermined)]
-	[InlineData(TransactionStatus.Partial)]
 	public async Task Update_FailedChildWaitsForRootRollbackResult(TransactionStatus status)
 	{
 		await using var scope = new TestScope();
@@ -156,7 +178,7 @@ public class PostContentTest
 	}
 
 	[Fact]
-	public async Task Update_RootAlreadyRolledBackDeletesOnce()
+	public async Task Update_RootCannotRollbackDuringDatabaseWrite()
 	{
 		await using var scope = new TestScope();
 		await using var root = new Transaction();
@@ -164,7 +186,9 @@ public class PostContentTest
 
 		var service = new PostProbe(scope);
 		await Assert.ThrowsAsync<InvalidOperationException>(() => service.UpdateCoreAsync(TestContext.Current.CancellationToken).AsTask());
-		Assert.Equal(TransactionStatus.Aborted, root.Context.Status);
+		Assert.Equal(TransactionStatus.Active, root.Context.Status);
+		Assert.True(root.Context.IsRollbackOnly);
+		await root.RollbackAsync(TestContext.Current.CancellationToken);
 		Assert.Equal(["OpenAsync", "DeleteAsync"], scope.Files.Calls);
 
 		async Task<int> RollbackAsync()
@@ -189,7 +213,7 @@ public class PostContentTest
 		try
 		{
 			await scope.Files.Writing.Task.WaitAsync(TimeSpan.FromSeconds(10), cancellation);
-			await root.RollbackAsync(cancellation);
+			await root.DisposeAsync();
 		}
 		finally { release.TrySetResult(); }
 
@@ -287,8 +311,8 @@ public class PostContentTest
 
 	private sealed class Participant(TransactionStatus status) : IEnlistment
 	{
-		public ValueTask<EnlistmentResult> OnEnlistAsync(EnlistmentContext context, CancellationToken cancellation = default) =>
-			ValueTask.FromResult(new EnlistmentResult(context.Phase, status));
+		public ValueTask<EnlistmentResult> CommitAsync() => ValueTask.FromResult(new EnlistmentResult(status));
+		public ValueTask<EnlistmentResult> RollbackAsync() => ValueTask.FromResult(new EnlistmentResult(status));
 	}
 
 	private sealed class PostProbe : PostService
