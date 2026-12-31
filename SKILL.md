@@ -32,7 +32,8 @@ description: 在 Zongsoft discussions 仓库中修改、审查或排障论坛领
 
 ## 构建引用
 
-- 领域库 1.1.0 依赖 Core 8.8.0，Web 插件 1.1.0 依赖领域库及 Web 8.3.0。检查两个目标的 `.nuspec`。本地程序集模式下两个项目均禁用打包。测试从相邻 framework 导入中央依赖版本，默认经领域库传递获取 Core。
+- 按[中央版本文件](Directory.Packages.props)和各项目的引用条件核对领域库与 Web 插件。在 NuGet 模式下检查两个目标的 `.nuspec`、实际还原版本和依赖下限。本地程序集模式下两个项目均禁用打包。
+- [测试项目的中央配置](test/Directory.Packages.props)导入相邻 Framework 的依赖版本。缺少该配置时，单独报告测试未运行的原因，继续验证可独立构建的领域库和 Web 插件。
 
 - 测试的主库 ProjectReference 与解决方案、API 引用使用相同的全局属性；需要本地 Framework 引用或禁用构建打包时，从命令行统一传入，不在测试引用上单独覆盖。
 
