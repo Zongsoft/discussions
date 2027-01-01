@@ -38,7 +38,7 @@ public class ForumService : DataServiceBase<Forum>
 
 	#region 公共方法
 	public IAsyncEnumerable<UserProfile> GetModeratorsAsync(ushort forumId, string schema, CancellationToken cancellation = default) =>
-		this.DataAccess.SelectAsync<Forum.ForumUser>(
+		this.Accessor.SelectAsync<Forum.ForumUser>(
 			Condition.Equal(nameof(Forum.ForumUser.ForumId), forumId) &
 			Condition.Equal(nameof(Forum.ForumUser.IsModerator), true),
 			$"*,User{{{(string.IsNullOrWhiteSpace(schema) ? "*" : schema)}}}", cancellation)
@@ -48,12 +48,12 @@ public class ForumService : DataServiceBase<Forum>
 	public IAsyncEnumerable<Models.Thread> GetGlobalThreadsAsync(ushort forumId, string schema, Paging paging, CancellationToken cancellation = default)
 	{
 		if(forumId == 0)
-			return this.DataAccess.SelectAsync<Models.Thread>(
+			return this.Accessor.SelectAsync<Models.Thread>(
 				Condition.Equal(nameof(Models.Thread.IsGlobal), true) &
 				Condition.Equal(nameof(Models.Thread.Visible), true),
 				schema, paging, [Sorting.Descending(nameof(Models.Thread.ThreadId))], cancellation);
 		else
-			return this.DataAccess.SelectAsync<Models.Thread>(
+			return this.Accessor.SelectAsync<Models.Thread>(
 				Condition.Equal(nameof(Models.Thread.ForumId), forumId) &
 				Condition.Equal(nameof(Models.Thread.IsGlobal), true) &
 				Condition.Equal(nameof(Models.Thread.Visible), true),
@@ -63,7 +63,7 @@ public class ForumService : DataServiceBase<Forum>
 	public IAsyncEnumerable<Models.Thread> GetPinnedThreadsAsync(ushort forumId, string schema, CancellationToken cancellation = default) => this.GetPinnedThreadsAsync(forumId, schema, null, cancellation);
 	public IAsyncEnumerable<Models.Thread> GetPinnedThreadsAsync(ushort forumId, string schema, Paging paging, CancellationToken cancellation = default)
 	{
-		return this.DataAccess.SelectAsync<Models.Thread>(
+		return this.Accessor.SelectAsync<Models.Thread>(
 			Condition.Equal(nameof(Models.Thread.ForumId), forumId) &
 			Condition.Equal(nameof(Models.Thread.IsPinned), true) &
 			Condition.Equal(nameof(Models.Thread.Visible), true),
@@ -105,7 +105,7 @@ public class ForumService : DataServiceBase<Forum>
 				criteria.Add(Condition.NotIn(nameof(Models.Thread.ThreadId), topmosts.Select(p => p.ThreadId)));
 		}
 
-		return this.DataAccess.SelectAsync<Models.Thread>(criteria, schema, paging, cancellation);
+		return this.Accessor.SelectAsync<Models.Thread>(criteria, schema, paging, cancellation);
 	}
 	#endregion
 
@@ -113,7 +113,7 @@ public class ForumService : DataServiceBase<Forum>
 	internal async ValueTask<bool> CanPublishAsync(IDataDictionary<Models.Thread> thread, CancellationToken cancellation)
 	{
 		cancellation.ThrowIfCancellationRequested();
-		var forum = await this.DataAccess.SelectAsync<Forum>(GetForumCriteria(thread), nameof(Forum.Approvable), cancellation).FirstOrDefault(cancellation);
+		var forum = await this.Accessor.SelectAsync<Forum>(GetForumCriteria(thread), nameof(Forum.Approvable), cancellation).FirstOrDefault(cancellation);
 		if(forum == null)
 			throw new InvalidOperationException(Properties.Resources.ForumNotFound);
 
@@ -163,7 +163,7 @@ public class ForumService : DataServiceBase<Forum>
 		if(userId == null || userId.Value == 0)
 			userId = this.Principal.Identity.GetIdentifier<uint>();
 
-		return await this.DataAccess.ExistsAsync<Forum.ForumUser>(
+		return await this.Accessor.ExistsAsync<Forum.ForumUser>(
 			Condition.Equal(nameof(Forum.ForumUser.ForumId), forumId) &
 			Condition.Equal(nameof(Forum.ForumUser.UserId), userId) & Condition.Equal(nameof(Forum.ForumUser.IsModerator), true), cancellation);
 	}

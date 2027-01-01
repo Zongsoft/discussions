@@ -40,12 +40,12 @@ public class FolderService : DataServiceBase<Folder>
 		if(string.IsNullOrWhiteSpace(icon))
 			icon = null;
 
-		return await this.DataAccess.UpdateAsync<Folder>(new { Icon = icon }, Condition.Equal(nameof(Folder.FolderId), folderId), cancellation) > 0;
+		return await this.Accessor.UpdateAsync<Folder>(new { Icon = icon }, Condition.Equal(nameof(Folder.FolderId), folderId), cancellation) > 0;
 	}
 
 	public async ValueTask<bool> SetShareabilityAsync(uint folderId, Shareability shareability, CancellationToken cancellation = default)
 	{
-		return await this.DataAccess.UpdateAsync<Folder>(new { Shareability = shareability }, Condition.Equal(nameof(Folder.FolderId), folderId), cancellation) > 0;
+		return await this.Accessor.UpdateAsync<Folder>(new { Shareability = shareability }, Condition.Equal(nameof(Folder.FolderId), folderId), cancellation) > 0;
 	}
 	#endregion
 
@@ -61,8 +61,8 @@ public class FolderService : DataServiceBase<Folder>
 		if(data.TryGetValue(p => p.Users, out var users) && users != null)
 		{
 			var folderId = data.GetValue(p => p.FolderId);
-			await this.DataAccess.DeleteAsync<Folder.FolderUser>(Condition.Equal(nameof(Folder.FolderUser.FolderId), folderId), cancellation);
-			await this.DataAccess.InsertManyAsync(users.Where(p => p.FolderId == folderId), cancellation);
+			await this.Accessor.DeleteAsync<Folder.FolderUser>(Condition.Equal(nameof(Folder.FolderUser.FolderId), folderId), cancellation);
+			await this.Accessor.InsertManyAsync(users.Where(p => p.FolderId == folderId), cancellation);
 		}
 
 		await transaction.CommitAsync(cancellation);

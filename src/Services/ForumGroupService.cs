@@ -37,7 +37,7 @@ public class ForumGroupService : DataServiceBase<ForumGroup>
 	#region 公共方法
 	public IAsyncEnumerable<Forum> GetForumsAsync(uint siteId, ushort groupId, CancellationToken cancellation = default)
 	{
-		return this.DataAccess.SelectAsync<Forum>(
+		return this.Accessor.SelectAsync<Forum>(
 			Condition.Equal(nameof(Forum.SiteId), siteId) & Condition.Equal(nameof(Forum.GroupId), groupId), cancellation);
 	}
 	#endregion

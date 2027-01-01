@@ -61,7 +61,7 @@ public class UserService : DataServiceBase<UserProfile>
 		if(userId == 0)
 			userId = this.Principal.Identity.GetIdentifier<uint>();
 
-		return this.DataAccess.SelectAsync<History>(Condition.Equal(nameof(History.UserId), userId), $"*, {nameof(History.Thread)}" + "{*}", paging, cancellation);
+		return this.Accessor.SelectAsync<History>(Condition.Equal(nameof(History.UserId), userId), $"*, {nameof(History.Thread)}" + "{*}", paging, cancellation);
 	}
 
 	public ValueTask<int> GetMessageTotalCountAsync(CancellationToken cancellation = default) => this.GetMessageTotalCountAsync(0, cancellation);
@@ -70,7 +70,7 @@ public class UserService : DataServiceBase<UserProfile>
 		if(userId == 0)
 			userId = this.Principal.Identity.GetIdentifier<uint>();
 
-		return await this.DataAccess.CountAsync<UserMessage>(Condition.Equal(nameof(UserMessage.UserId), userId), cancellation);
+		return await this.Accessor.CountAsync<UserMessage>(Condition.Equal(nameof(UserMessage.UserId), userId), cancellation);
 	}
 
 	public ValueTask<int> GetMessageUnreadCountAsync(CancellationToken cancellation = default) => this.GetMessageUnreadCountAsync(0, cancellation);
@@ -79,7 +79,7 @@ public class UserService : DataServiceBase<UserProfile>
 		if(userId == 0)
 			userId = this.Principal.Identity.GetIdentifier<uint>();
 
-		return await this.DataAccess.CountAsync<UserMessage>(Condition.Equal(nameof(UserMessage.UserId), userId) & Condition.Equal(nameof(UserMessage.IsRead), false), cancellation);
+		return await this.Accessor.CountAsync<UserMessage>(Condition.Equal(nameof(UserMessage.UserId), userId) & Condition.Equal(nameof(UserMessage.IsRead), false), cancellation);
 	}
 
 	public IAsyncEnumerable<Message> GetMessagesAsync(CancellationToken cancellation) => this.GetMessagesAsync(0, null, null, cancellation);
@@ -95,12 +95,12 @@ public class UserService : DataServiceBase<UserProfile>
 		if(isRead.HasValue)
 			conditions.Add(Condition.Equal(nameof(UserMessage.IsRead), isRead.Value));
 
-		return this.DataAccess.SelectAsync<UserMessage>(conditions, $"*, {nameof(UserMessage.Message)}" + "{*}", paging, cancellation).Map(p => p.Message);
+		return this.Accessor.SelectAsync<UserMessage>(conditions, $"*, {nameof(UserMessage.Message)}" + "{*}", paging, cancellation).Map(p => p.Message);
 	}
 
 	public async ValueTask<bool> SetAvatarAsync(uint userId, string avatar, CancellationToken cancellation = default)
 	{
-		return await this.DataAccess.UpdateAsync(this.Name, new
+		return await this.Accessor.UpdateAsync(this.Name, new
 		{
 			Avatar = avatar
 		}, Condition.Equal(nameof(UserProfile.UserId), userId), cancellation) > 0;
@@ -108,7 +108,7 @@ public class UserService : DataServiceBase<UserProfile>
 
 	public async ValueTask<bool> SetPhotoPathAsync(uint userId, string path, CancellationToken cancellation = default)
 	{
-		return await this.DataAccess.UpdateAsync(this.Name, new
+		return await this.Accessor.UpdateAsync(this.Name, new
 		{
 			PhotoPath = path
 		}, Condition.Equal(nameof(UserProfile.UserId), userId), cancellation) > 0;

@@ -47,11 +47,11 @@ public class PostService : DataServiceBase<Post>
 
 		await using(var transaction = new Transaction())
 		{
-			await this.DataAccess.DeleteAsync<Post.PostVoting>(
+			await this.Accessor.DeleteAsync<Post.PostVoting>(
 				Condition.Equal(nameof(Post.PostVoting.PostId), postId) &
 				Condition.Equal(nameof(Post.PostVoting.UserId), userId), cancellation);
 
-			await this.DataAccess.InsertAsync(Model.Build<Post.PostVoting>(voting =>
+			await this.Accessor.InsertAsync(Model.Build<Post.PostVoting>(voting =>
 			{
 				voting.PostId = postId;
 				voting.UserId = userId;
@@ -83,11 +83,11 @@ public class PostService : DataServiceBase<Post>
 		{
 			var userId = this.Principal.Identity.GetIdentifier<uint>();
 
-			await this.DataAccess.DeleteAsync<Post.PostVoting>(
+			await this.Accessor.DeleteAsync<Post.PostVoting>(
 				Condition.Equal(nameof(Post.PostVoting.PostId), postId) &
 				Condition.Equal(nameof(Post.PostVoting.UserId), userId), cancellation);
 
-			await this.DataAccess.InsertAsync(Model.Build<Post.PostVoting>(voting =>
+			await this.Accessor.InsertAsync(Model.Build<Post.PostVoting>(voting =>
 			{
 				voting.PostId = postId;
 				voting.UserId = userId;
@@ -112,19 +112,19 @@ public class PostService : DataServiceBase<Post>
 	public IAsyncEnumerable<Post.PostVoting> GetUpvotesAsync(ulong postId, CancellationToken cancellation = default) => this.GetUpvotesAsync(postId, null, cancellation);
 	public IAsyncEnumerable<Post.PostVoting> GetUpvotesAsync(ulong postId, Paging paging, CancellationToken cancellation = default)
 	{
-		return this.DataAccess.SelectAsync<Post.PostVoting>(Condition.Equal(nameof(Post.PostVoting.PostId), postId) & Condition.GreaterThan(nameof(Post.PostVoting.Value), 0), paging, cancellation);
+		return this.Accessor.SelectAsync<Post.PostVoting>(Condition.Equal(nameof(Post.PostVoting.PostId), postId) & Condition.GreaterThan(nameof(Post.PostVoting.Value), 0), paging, cancellation);
 	}
 
 	public IAsyncEnumerable<Post.PostVoting> GetDownvotesAsync(ulong postId, CancellationToken cancellation = default) => this.GetDownvotesAsync(postId, null, cancellation);
 	public IAsyncEnumerable<Post.PostVoting> GetDownvotesAsync(ulong postId, Paging paging, CancellationToken cancellation = default)
 	{
-		return this.DataAccess.SelectAsync<Post.PostVoting>(Condition.Equal(nameof(Post.PostVoting.PostId), postId) & Condition.LessThan(nameof(Post.PostVoting.Value), 0), paging, cancellation);
+		return this.Accessor.SelectAsync<Post.PostVoting>(Condition.Equal(nameof(Post.PostVoting.PostId), postId) & Condition.LessThan(nameof(Post.PostVoting.Value), 0), paging, cancellation);
 	}
 
 	public IAsyncEnumerable<Post> GetCommentsAsync(ulong postId, CancellationToken cancellation = default) => this.GetCommentsAsync(postId, null, cancellation);
 	public IAsyncEnumerable<Post> GetCommentsAsync(ulong postId, Paging paging, CancellationToken cancellation = default)
 	{
-		return this.DataAccess.SelectAsync<Post>(Condition.Equal(nameof(Post.RefererId), postId), paging, [Sorting.Descending(nameof(Post.PostId))], cancellation);
+		return this.Accessor.SelectAsync<Post>(Condition.Equal(nameof(Post.RefererId), postId), paging, [Sorting.Descending(nameof(Post.PostId))], cancellation);
 	}
 	#endregion
 
@@ -143,13 +143,13 @@ public class PostService : DataServiceBase<Post>
 	private async ValueTask<bool> SetPostVotesAsync(ulong postId, CancellationToken cancellation = default)
 	{
 		//获取当前帖子的点赞总数，即统计帖子投票表中投票数大于零的记录数
-		var upvotes = await this.DataAccess.CountAsync<Post.PostVoting>(Condition.Equal(nameof(Post.PostVoting.PostId), postId) & Condition.GreaterThan(nameof(Post.PostVoting.Value), 0), cancellation);
+		var upvotes = await this.Accessor.CountAsync<Post.PostVoting>(Condition.Equal(nameof(Post.PostVoting.PostId), postId) & Condition.GreaterThan(nameof(Post.PostVoting.Value), 0), cancellation);
 
 		//获取当前帖子的被踩总数，即统计帖子投票表中投票数小于零的记录数
-		var downvotes = await this.DataAccess.CountAsync<Post.PostVoting>(Condition.Equal(nameof(Post.PostVoting.PostId), postId) & Condition.LessThan(nameof(Post.PostVoting.Value), 0), cancellation);
+		var downvotes = await this.Accessor.CountAsync<Post.PostVoting>(Condition.Equal(nameof(Post.PostVoting.PostId), postId) & Condition.LessThan(nameof(Post.PostVoting.Value), 0), cancellation);
 
 		//更新指定帖子的累计点赞总数和累计被踩总数
-		return await this.DataAccess.UpdateAsync(Model.Naming.Get<Post>(), new
+		return await this.Accessor.UpdateAsync(Model.Naming.Get<Post>(), new
 		{
 			PostId = postId,
 			TotalUpvotes = upvotes,
@@ -188,7 +188,7 @@ public class PostService : DataServiceBase<Post>
 			if(threadId == 0)
 				throw new InvalidOperationException(Properties.Resources.PostMissingThread);
 
-			var parent = await this.DataAccess.SelectAsync<Models.Thread>(Condition.Equal(nameof(Models.Thread.ThreadId), threadId), "SiteId,ForumId", cancellation).FirstOrDefault(cancellation);
+			var parent = await this.Accessor.SelectAsync<Models.Thread>(Condition.Equal(nameof(Models.Thread.ThreadId), threadId), "SiteId,ForumId", cancellation).FirstOrDefault(cancellation);
 			if(parent == null)
 				throw new InvalidOperationException(Properties.Resources.ThreadNotFound);
 
@@ -234,24 +234,24 @@ public class PostService : DataServiceBase<Post>
 			return false;
 
 		//如果当前帖子对应的主题是不存在的，则返回失败
-		var thread = await this.DataAccess.SelectAsync<Models.Thread>(Condition.Equal(nameof(Models.Thread.ThreadId), threadId), cancellation).FirstOrDefault(cancellation);
+		var thread = await this.Accessor.SelectAsync<Models.Thread>(Condition.Equal(nameof(Models.Thread.ThreadId), threadId), cancellation).FirstOrDefault(cancellation);
 
 		if(thread == null)
 			return false;
 
 		//递增新增贴所属的主题的累计回帖总数
-		if(await this.DataAccess.UpdateAsync<Models.Thread>(new
+		if(await this.Accessor.UpdateAsync<Models.Thread>(new
 		{
 			TotalReplies = Operand.Field(nameof(Models.Thread.TotalReplies)) + 1,
 		}, Condition.Equal(nameof(Models.Thread.ThreadId), threadId), cancellation) < 1)
 			return false;
 
 		var userId = data.GetValue(p => p.CreatorId);
-		var user = await this.DataAccess.SelectAsync<UserProfile>(Condition.Equal(nameof(UserProfile.UserId), userId), cancellation).FirstOrDefault(cancellation);
+		var user = await this.Accessor.SelectAsync<UserProfile>(Condition.Equal(nameof(UserProfile.UserId), userId), cancellation).FirstOrDefault(cancellation);
 		var count = 0;
 
 		//更新当前帖子所属主题的最后回帖信息
-		count += await this.DataAccess.UpdateAsync(Model.Naming.Get<Models.Thread>(), new
+		count += await this.Accessor.UpdateAsync(Model.Naming.Get<Models.Thread>(), new
 		{
 			ThreadId = threadId,
 			MostRecentPostId = data.GetValue(p => p.PostId),
@@ -262,7 +262,7 @@ public class PostService : DataServiceBase<Post>
 		}, cancellation);
 
 		//更新当前帖子所属论坛的最后回帖信息
-		count += await this.DataAccess.UpdateAsync(Model.Naming.Get<Forum>(), new
+		count += await this.Accessor.UpdateAsync(Model.Naming.Get<Forum>(), new
 		{
 			SiteId = thread.SiteId,
 			ForumId = thread.ForumId,
@@ -274,12 +274,12 @@ public class PostService : DataServiceBase<Post>
 		}, cancellation);
 
 		//递增当前发帖人的累计回帖数，并且更新发帖人的最后回帖信息
-		if(await this.DataAccess.UpdateAsync<UserProfile>(new
+		if(await this.Accessor.UpdateAsync<UserProfile>(new
 		{
 			TotalPosts = Operand.Field(nameof(UserProfile.TotalPosts)) + 1,
 		}, Condition.Equal(nameof(UserProfile.UserId), data.GetValue(p => p.CreatorId)), cancellation) > 0)
 		{
-			count += await this.DataAccess.UpdateAsync(Model.Naming.Get<UserProfile>(), new
+			count += await this.Accessor.UpdateAsync(Model.Naming.Get<UserProfile>(), new
 			{
 				UserId = data.GetValue(p => p.CreatorId),
 				MostRecentPostId = data.GetValue(p => p.PostId),

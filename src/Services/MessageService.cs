@@ -51,7 +51,7 @@ public class MessageService : DataServiceBase<Message>
 		if(await this.InsertAsync(message, cancellation) < 1)
 			return 0;
 
-		var count = await this.DataAccess.InsertManyAsync(recipients.Select(uid => new UserMessage(uid, message.MessageId)), cancellation);
+		var count = await this.Accessor.InsertManyAsync(recipients.Select(uid => new UserMessage(uid, message.MessageId)), cancellation);
 
 		if(count > 0)
 			await transaction.CommitAsync(cancellation);
@@ -85,7 +85,7 @@ public class MessageService : DataServiceBase<Message>
 			message.Content = await Utility.ReadTextFileAsync(message.Content, cancellation);
 
 		//更新当前用户对该消息的读取状态
-		await this.DataAccess.UpdateAsync(Model.Naming.Get<UserMessage>(), new
+		await this.Accessor.UpdateAsync(Model.Naming.Get<UserMessage>(), new
 		{
 			IsRead = true,
 		},

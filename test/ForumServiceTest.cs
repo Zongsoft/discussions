@@ -50,7 +50,7 @@ public class ForumServiceTest
 			calls.Add("pinned");
 			return pinned;
 		};
-		var service = new ForumService(scope.Services) { DataAccess = scope.Accessor };
+		var service = new ForumService(scope.Services) { Accessor = scope.Accessor };
 		var operation = requested.HasValue ? service.GetTopmostsAsync(23, "*", requested.Value, cancellation.Token).AsTask() : service.GetTopmostsAsync(23, "*", cancellation.Token).AsTask();
 
 		try
@@ -105,7 +105,7 @@ public class ForumServiceTest
 			Assert.Same(paging, args[2]);
 			return result;
 		};
-		var service = new ForumService(scope.Services) { DataAccess = scope.Accessor };
+		var service = new ForumService(scope.Services) { Accessor = scope.Accessor };
 		var actual = await service.GetThreadsAsync(23, "*", paging, cancellation.Token);
 		Assert.Same(result, actual);
 		Assert.IsAssignableFrom<IPageable>(actual);

@@ -26,27 +26,26 @@ internal sealed class TestScope : IAsyncDisposable
 	private readonly IApplicationContext _previous = Zongsoft.Services.ApplicationContext.Current;
 	private readonly Context _context;
 	private readonly List<CredentialPrincipal> _principals = [];
-	private readonly List<string> _entities = [];
 
 	public TestScope(Func<TestScope, Services.PostService> posting = null)
 	{
 		var services = new ServiceCollection();
 		services.AddSingleton<IClaimsIdentityTransformer>(new IdentityTransformer());
-		services.AddSingleton(provider => new Services.ForumService(provider) { DataAccess = this.Accessor });
+		services.AddSingleton(provider => new Services.ForumService(provider) { Accessor = this.Accessor });
 
 		if(posting != null)
 			services.AddSingleton(_ => posting(this));
 
 		this.Services = new ServiceProviderFactory().CreateServiceProvider(services);
 		_context = new Context(this.Services);
-		this.Accessor = DispatchProxy.Create<IDataAccess, InvocationProxy>();
+		this.Accessor = DispatchProxy.Create<IDataAccessor, InvocationProxy>();
 		this.Calls = (InvocationProxy)(object)this.Accessor;
 		this.Files = new MemoryFiles();
 		FileSystem.Providers.Add(this.Files);
 	}
 
 	public IServiceProvider Services { get; }
-	public IDataAccess Accessor { get; }
+	public IDataAccessor Accessor { get; }
 	public InvocationProxy Calls { get; }
 	public MemoryFiles Files { get; }
 	public ClaimsPrincipal Principal => _context.Principal;
@@ -76,8 +75,7 @@ internal sealed class TestScope : IAsyncDisposable
 		var entity = new DataEntity("UnitTests", "Entity" + Guid.NewGuid().ToString("N"));
 		if(site)
 			entity.Properties.Add(new DataEntitySimplexProperty("SiteId", DataType.UInt32, false));
-		Mapping.Entities.Add(entity);
-		_entities.Add(entity.QualifiedName);
+		this.Accessor.Mapping.Entities.Add(entity);
 		return entity;
 	}
 
@@ -93,8 +91,6 @@ internal sealed class TestScope : IAsyncDisposable
 		finally
 		{
 			FileSystem.Providers.Remove(this.Files.Scheme);
-			foreach(var entity in _entities)
-				Mapping.Entities.Remove(entity);
 			typeof(Zongsoft.Services.ApplicationContext).GetField("_current", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, _previous);
 		}
 	}
@@ -118,11 +114,12 @@ internal sealed class TestScope : IAsyncDisposable
 
 public class InvocationProxy : DispatchProxy
 {
+	private readonly Mapping _mapping = new();
 	internal Func<MethodInfo, object[], object> Handler { get; set; } = (method, _) => throw new InvalidOperationException(method.Name);
-	protected override object Invoke(MethodInfo method, object[] arguments) => this.Handler(method, arguments);
+	protected override object Invoke(MethodInfo method, object[] arguments) => method.Name == "get_Mapping" ? _mapping : this.Handler(method, arguments);
 }
 
-internal sealed class SelectContext(IDataAccess accessor, string name, Type type) : DataSelectContextBase(accessor, name, type, null, null, null, null, null)
+internal sealed class SelectContext(IDataAccessor accessor, string name, Type type) : DataSelectContextBase(accessor, name, type, null, null, null, null, null)
 {
 	public override TFeature GetFeature<TFeature>() => default;
 }
@@ -137,7 +134,7 @@ internal sealed class MutateContext(DataEntity entity, object data = null) : IDa
 	public IDataValidator Validator => null;
 	public string Name => entity.Name;
 	public DataAccessMethod Method => DataAccessMethod.Insert;
-	public IDataAccess DataAccess => null;
+	public IDataAccessor Accessor => null;
 	public ClaimsPrincipal Principal => Zongsoft.Services.ApplicationContext.Current.Principal;
 	public TFeature GetFeature<TFeature>() => default;
 }

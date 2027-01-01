@@ -299,7 +299,7 @@ public class PostContentTest
 
 	private sealed class ThreadProbe : ThreadService
 	{
-		public ThreadProbe(TestScope scope) : base(scope.Services) => this.DataAccess = scope.Accessor;
+		public ThreadProbe(TestScope scope) : base(scope.Services) => this.Accessor = scope.Accessor;
 
 		public ValueTask<int> InsertCoreAsync(Models.Thread thread, CancellationToken cancellation)
 		{
@@ -320,7 +320,7 @@ public class PostContentTest
 		private readonly string _path;
 		public PostProbe(TestScope scope) : base(scope.Services)
 		{
-			this.DataAccess = scope.Accessor;
+			this.Accessor = scope.Accessor;
 			_path = scope.Files.Path;
 		}
 

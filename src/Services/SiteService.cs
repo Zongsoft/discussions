@@ -37,15 +37,15 @@ public class SiteService : DataServiceBase<Site>
 
 	#region 公共方法
 	public IAsyncEnumerable<ForumGroup> GetForumGroupsAsync(uint siteId, CancellationToken cancellation = default) =>
-		this.DataAccess.SelectAsync<ForumGroup>(Condition.Equal(nameof(ForumGroup.SiteId), siteId), cancellation);
+		this.Accessor.SelectAsync<ForumGroup>(Condition.Equal(nameof(ForumGroup.SiteId), siteId), cancellation);
 
 	public IAsyncEnumerable<Forum> GetForumsAsync(uint siteId, CancellationToken cancellation = default) => this.GetForumsAsync(siteId, 0, cancellation);
 	public IAsyncEnumerable<Forum> GetForumsAsync(uint siteId, ushort groupId, CancellationToken cancellation = default)
 	{
 		return groupId == 0 ?
-			this.DataAccess.SelectAsync<Forum>(
+			this.Accessor.SelectAsync<Forum>(
 				Condition.Equal(nameof(Forum.SiteId), siteId), cancellation) :
-			this.DataAccess.SelectAsync<Forum>(
+			this.Accessor.SelectAsync<Forum>(
 				Condition.Equal(nameof(Forum.SiteId), siteId) &
 				Condition.Equal(nameof(Forum.GroupId), groupId), cancellation);
 	}

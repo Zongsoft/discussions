@@ -64,7 +64,7 @@ public class PostVotingTest
 					throw new InvalidOperationException(method.Name);
 			}
 		};
-		var service = new PostService(scope.Services) { DataAccess = scope.Accessor };
+		var service = new PostService(scope.Services) { Accessor = scope.Accessor };
 		var actual = downvote ? await service.DownvoteAsync(13, (byte)value, cancellation.Token) : await service.UpvoteAsync(13, (byte)value, cancellation.Token);
 		Assert.Equal(updated, actual);
 		Assert.Equal(["DeleteAsync", "InsertAsync", "AggregateAsync", "AggregateAsync", "UpdateAsync", updated ? "Commit" : "Rollback"], calls);
@@ -98,7 +98,7 @@ public class PostVotingTest
 					throw new InvalidOperationException(method.Name);
 			}
 		};
-		var service = new PostService(scope.Services) { DataAccess = scope.Accessor };
+		var service = new PostService(scope.Services) { Accessor = scope.Accessor };
 		var operation = service.UpvoteAsync(13, TestContext.Current.CancellationToken).AsTask();
 
 		try
@@ -132,7 +132,7 @@ public class PostVotingTest
 			Assert.Equal("InsertAsync", method.Name);
 			return TestRecords.Failure<int>(failure);
 		};
-		var service = new PostService(scope.Services) { DataAccess = scope.Accessor };
+		var service = new PostService(scope.Services) { Accessor = scope.Accessor };
 		Assert.Same(failure, await Assert.ThrowsAsync<InvalidOperationException>(async () => await service.UpvoteAsync(13, TestContext.Current.CancellationToken)));
 		Assert.Equal(["DeleteAsync", "InsertAsync", "Rollback"], calls);
 		Assert.Null(Transaction.Current);

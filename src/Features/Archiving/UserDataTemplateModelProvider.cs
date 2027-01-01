@@ -39,7 +39,7 @@ public class UserDataTemplateModelProvider : DataTemplateModelProviderBase
 
 	#region 公共属性
 	[ServiceDependency("~", IsRequired = true)]
-	public IDataAccess DataAccess { get; set; }
+	public IDataAccessor Accessor { get; set; }
 	#endregion
 
 	#region 公共方法

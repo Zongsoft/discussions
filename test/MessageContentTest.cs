@@ -152,7 +152,7 @@ public class MessageContentTest
 
 		public MessageProbe(TestScope scope) : base(scope.Services)
 		{
-			this.DataAccess = scope.Accessor;
+			this.Accessor = scope.Accessor;
 			_path = scope.Files.Path;
 		}
 

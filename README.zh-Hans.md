@@ -38,7 +38,7 @@ await foreach(var thread in threads.WithCancellation(cancellation))
 
 Discussions 和 Discussions.Web 1.1.0 分别需要 Core 8.8.0 和 Web 8.3.0。正文长度小于 500 时直接存入数据库，达到 500 时先写文件，再保存路径。纯空白正文遵循相同规则。
 
-Discussions 使用 [MySQL](database/Zongsoft.Discussions-mysql.sql)。请为模块配置同一 MySQL 数据源，并使用配套的 `Zongsoft.Data.MySql` 8.2.0 驱动。发布主题或帖子时，正文记录、关联信息和统计一起提交。更新帖子、写入反馈或写入消息时，只为外置正文额外开启事务范围。
+Discussions 使用 [MySQL](database/Zongsoft.Discussions-mysql.sql)。请为模块配置同一 MySQL 数据源，并使用配套的 `Zongsoft.Data.MySql` 8.4.0 驱动。发布主题或帖子时，正文记录、关联信息和统计一起提交。更新帖子、写入反馈或写入消息时，只为外置正文额外开启事务范围。
 
 外置正文要求文件存储支持 `FileMode.CreateNew`，遇到同名文件时须拒绝写入并保留已有文件。并发写入同一路径时，存储提供程序须保证独占新建。仅在上传前检查文件是否存在无法保证这一点。
 

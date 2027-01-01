@@ -114,7 +114,7 @@ public class DataValidatorTest
 		Assert.InRange(Assert.IsType<DateTime>(result.Value), before, DateTime.Now);
 	}
 
-	private sealed class ImportContext(IDataAccess accessor, string name) : DataImportContextBase(accessor, name, Array.Empty<object>(), null)
+	private sealed class ImportContext(IDataAccessor accessor, string name) : DataImportContextBase(accessor, name, Array.Empty<object>(), null)
 	{
 		public override TFeature GetFeature<TFeature>() => default;
 	}

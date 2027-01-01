@@ -64,7 +64,7 @@ public class ThreadService : DataServiceBase<Models.Thread>
 					   Condition.Equal(nameof(Models.Thread.Approved), false) &
 					   this.GetIsModeratorCriteria();
 
-		return await this.DataAccess.UpdateAsync<Models.Thread>(new
+		return await this.Accessor.UpdateAsync<Models.Thread>(new
 		{
 			Approved = true,
 			ApprovedTime = DateTime.Now,
@@ -82,7 +82,7 @@ public class ThreadService : DataServiceBase<Models.Thread>
 	/// <returns>如果设置成功则返回真(True)，否则返回假(False)。</returns>
 	public async ValueTask<bool> VisibleAsync(ulong threadId, bool value, CancellationToken cancellation = default)
 	{
-		return await this.DataAccess.UpdateAsync<Models.Thread>(new
+		return await this.Accessor.UpdateAsync<Models.Thread>(new
 		{
 			Visible = value,
 		}, Condition.Equal(nameof(Models.Thread.ThreadId), threadId) & this.GetIsModeratorCriteria(), cancellation) > 0;
@@ -95,7 +95,7 @@ public class ThreadService : DataServiceBase<Models.Thread>
 	/// <returns>如果设置成功则返回真(True)，否则返回假(False)。</returns>
 	public async ValueTask<bool> SetLockedAsync(ulong threadId, bool value, CancellationToken cancellation = default)
 	{
-		return await this.DataAccess.UpdateAsync<Models.Thread>(new
+		return await this.Accessor.UpdateAsync<Models.Thread>(new
 		{
 			IsLocked = value,
 		}, Condition.Equal(nameof(Models.Thread.ThreadId), threadId) & this.GetIsModeratorCriteria(), cancellation) > 0;
@@ -108,7 +108,7 @@ public class ThreadService : DataServiceBase<Models.Thread>
 	/// <returns>如果设置成功则返回真(True)，否则返回假(False)。</returns>
 	public async ValueTask<bool> SetPinnedAsync(ulong threadId, bool value, CancellationToken cancellation = default)
 	{
-		return await this.DataAccess.UpdateAsync<Models.Thread>(new
+		return await this.Accessor.UpdateAsync<Models.Thread>(new
 		{
 			IsPinned = value,
 		}, Condition.Equal(nameof(Models.Thread.ThreadId), threadId) & this.GetIsModeratorCriteria(), cancellation) > 0;
@@ -121,7 +121,7 @@ public class ThreadService : DataServiceBase<Models.Thread>
 	/// <returns>如果设置成功则返回真(True)，否则返回假(False)。</returns>
 	public async ValueTask<bool> SetValuedAsync(ulong threadId, bool value, CancellationToken cancellation = default)
 	{
-		return await this.DataAccess.UpdateAsync<Models.Thread>(new
+		return await this.Accessor.UpdateAsync<Models.Thread>(new
 		{
 			IsValued = value,
 		}, Condition.Equal(nameof(Models.Thread.ThreadId), threadId) & this.GetIsModeratorCriteria(), cancellation) > 0;
@@ -137,7 +137,7 @@ public class ThreadService : DataServiceBase<Models.Thread>
 		if(!this.Principal.IsAdministrator())
 			return false;
 
-		return await this.DataAccess.UpdateAsync<Models.Thread>(new
+		return await this.Accessor.UpdateAsync<Models.Thread>(new
 		{
 			IsGlobal = value,
 		}, Condition.Equal(nameof(Models.Thread.ThreadId), threadId), cancellation) > 0;
@@ -146,7 +146,7 @@ public class ThreadService : DataServiceBase<Models.Thread>
 	public IAsyncEnumerable<Post> GetPostsAsync(ulong threadId, string schema, CancellationToken cancellation = default) => this.GetPostsAsync(threadId, schema, null, cancellation);
 	public IAsyncEnumerable<Post> GetPostsAsync(ulong threadId, string schema, Paging paging, CancellationToken cancellation = default)
 	{
-		return this.DataAccess.SelectAsync<Post>(
+		return this.Accessor.SelectAsync<Post>(
 			Condition.Equal(nameof(Post.ThreadId), threadId) &
 			Condition.GreaterThan(nameof(Post.RefererId), 0) &
 			Condition.Equal(nameof(Post.Visible), true),
@@ -161,8 +161,8 @@ public class ThreadService : DataServiceBase<Models.Thread>
 		var threadId = data.GetValue(p => p.ThreadId);
 
 		if(threadId == 0 || postId == 0 ||
-			await this.DataAccess.UpdateAsync<Models.Thread>(new { PostId = postId }, Condition.Equal(nameof(Models.Thread.ThreadId), threadId), cancellation) != 1 ||
-			await this.DataAccess.UpdateAsync<Post>(new { ThreadId = threadId }, Condition.Equal(nameof(Post.PostId), postId), cancellation) != 1)
+			await this.Accessor.UpdateAsync<Models.Thread>(new { PostId = postId }, Condition.Equal(nameof(Models.Thread.ThreadId), threadId), cancellation) != 1 ||
+			await this.Accessor.UpdateAsync<Post>(new { ThreadId = threadId }, Condition.Equal(nameof(Post.PostId), postId), cancellation) != 1)
 			throw new InvalidOperationException(Properties.Resources.ThreadPostLinkFailed);
 
 		data.SetValue(p => p.PostId, postId);
@@ -201,7 +201,7 @@ public class ThreadService : DataServiceBase<Models.Thread>
 		}
 
 		//递增当前主题的累计阅读量并更新最后查看时间
-		await this.DataAccess.UpdateAsync<Models.Thread>(new
+		await this.Accessor.UpdateAsync<Models.Thread>(new
 		{
 			TotalViews = Operand.Field(nameof(Models.Thread.TotalViews)) + 1,
 			ViewedTime = DateTime.Now,
@@ -253,7 +253,7 @@ public class ThreadService : DataServiceBase<Models.Thread>
 
 		var count = 0;
 		var userId = data.GetValue(p => p.CreatorId, this.Principal.Identity.GetIdentifier<uint>());
-		var user = await this.DataAccess.SelectAsync<UserProfile>(
+		var user = await this.Accessor.SelectAsync<UserProfile>(
 			Condition.Equal(nameof(UserProfile.UserId), userId),
 			$"{nameof(UserProfile.UserId)}," +
 			$"{nameof(UserProfile.Name)}," +
@@ -261,7 +261,7 @@ public class ThreadService : DataServiceBase<Models.Thread>
 			$"{nameof(UserProfile.Avatar)}", cancellation).FirstOrDefault(cancellation);
 
 		//更新当前主题所属论坛的最后发帖信息
-		count += await this.DataAccess.UpdateAsync<Forum>(new
+		count += await this.Accessor.UpdateAsync<Forum>(new
 		{
 			SiteId = data.GetValue(p => p.SiteId),
 			ForumId = data.GetValue(p => p.ForumId),
@@ -274,7 +274,7 @@ public class ThreadService : DataServiceBase<Models.Thread>
 		}, cancellation);
 
 		//递增当前发帖人的累计主题数及最后发表的主题信息
-		count += await this.DataAccess.UpdateAsync<UserProfile>(new
+		count += await this.Accessor.UpdateAsync<UserProfile>(new
 		{
 			UserId = userId,
 			TotalThreads = Operand.Field(nameof(UserProfile.TotalThreads)) + 1,
@@ -295,7 +295,7 @@ public class ThreadService : DataServiceBase<Models.Thread>
 		var criteria = Condition.Equal(nameof(History.UserId), userId) & Condition.Equal(nameof(History.ThreadId), threadId);
 
 		//首次浏览时创建记录；并发创建以主键约束为准。
-		await this.DataAccess.InsertAsync<History>(new
+		await this.Accessor.InsertAsync<History>(new
 		{
 			UserId = userId,
 			ThreadId = threadId,
@@ -305,7 +305,7 @@ public class ThreadService : DataServiceBase<Models.Thread>
 			LastViewedTime = timestamp,
 		}, new DataInsertOptions { ConstraintIgnored = true }, cancellation);
 
-		await this.DataAccess.UpdateAsync<History>(new
+		await this.Accessor.UpdateAsync<History>(new
 		{
 			ViewedCount = Operand.Field(nameof(History.ViewedCount)) + 1,
 			LastViewedTime = timestamp,

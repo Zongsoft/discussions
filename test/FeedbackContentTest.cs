@@ -253,7 +253,7 @@ public class FeedbackContentTest
 		private readonly string _path;
 		public FeedbackProbe(TestScope scope) : base(scope.Services)
 		{
-			this.DataAccess = scope.Accessor;
+			this.Accessor = scope.Accessor;
 			_path = scope.Files.Path;
 		}
 		protected override string GetContentFilePath(ulong feedbackId) => _path;
