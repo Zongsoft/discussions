@@ -4,23 +4,23 @@
 	</PropertyGroup>
 
 	<ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
-		<PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.0" />
-		<PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.0" />
+		<PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.16" />
+		<PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.16" />
 		<PackageVersion Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.16" />
-		<PackageVersion Include="Microsoft.Extensions.Caching.Abstractions" Version="10.0.0" />
-		<PackageVersion Include="Microsoft.Extensions.Caching.Memory" Version="10.0.0" />
-		<PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.0" />
-		<PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.0" />
+		<PackageVersion Include="Microsoft.Extensions.Caching.Abstractions" Version="10.0.16" />
+		<PackageVersion Include="Microsoft.Extensions.Caching.Memory" Version="10.0.16" />
+		<PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
+		<PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.16" />
 	</ItemGroup>
 
 	<ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
-		<PackageVersion Include="Microsoft.Extensions.Hosting" Version="11.0.0" />
-		<PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="11.0.0" />
-		<PackageVersion Include="Microsoft.Extensions.Configuration.Abstractions" Version="11.0.0" />
-		<PackageVersion Include="Microsoft.Extensions.Caching.Abstractions" Version="11.0.0" />
-		<PackageVersion Include="Microsoft.Extensions.Caching.Memory" Version="11.0.0" />
-		<PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
-		<PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="11.0.0" />
+		<PackageVersion Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
+		<PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="11.0.1" />
+		<PackageVersion Include="Microsoft.Extensions.Configuration.Abstractions" Version="11.0.1" />
+		<PackageVersion Include="Microsoft.Extensions.Caching.Abstractions" Version="11.0.1" />
+		<PackageVersion Include="Microsoft.Extensions.Caching.Memory" Version="11.0.1" />
+		<PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
+		<PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="11.0.1" />
 	</ItemGroup>
 
 	<ItemGroup>
